@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Sawit Catch Game</title>
+
+<style>
+
+body{
+margin:0;
+overflow:hidden;
+font-family:Arial;
+color:white;
+
+/* BACKGROUND SAWIT */
+
+background-image:url("palm_bg.png");
+background-size:cover;
+background-position:center;
+}
+
+/* SCORE UI */
+
+#scoreUI{
+position:fixed;
+top:20px;
+left:50%;
+transform:translateX(-50%);
+font-size:38px;
+font-weight:bold;
+background:#111;
+padding:10px 30px;
+border:3px solid #22c55e;
+border-radius:12px;
+box-shadow:0 0 15px black;
+z-index:10;
+}
+
+#comboUI{
+position:fixed;
+top:90px;
+left:50%;
+transform:translateX(-50%);
+font-size:22px;
+font-weight:bold;
+color:yellow;
+z-index:10;
+}
+
+/* MENU */
+
+.menu{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:#1f2937;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+z-index:1000;
+}
+
+.rule{
+display:flex;
+align-items:center;
+margin:12px;
+font-size:20px;
+}
+
+.rule img{
+width:60px;
+margin-right:12px;
+}
+
+button{
+margin-top:20px;
+padding:12px 26px;
+font-size:18px;
+border:none;
+border-radius:8px;
+background:#22c55e;
+color:white;
+cursor:pointer;
+}
+
+button:hover{
+background:#16a34a;
+}
+
+#gameOver{
+display:none;
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- MAIN MENU -->
+
+<div id="menu" class="menu">
+
+<h1>Sawit Catch Game</h1>
+
+<div class="rule">
+<img src="bomb.png"> +1 Point
+</div>
+
+<div class="rule">
+<img src="gold.png"> +5 Points
+</div>
+
+<div class="rule">
+<img src="bomb1.png"> -3 Points
+</div>
+
+<div class="rule">
+Score ≤ -20 = Game Over
+</div>
+
+<button onclick="startGame()">Start Game</button>
+
+</div>
+
+<!-- GAME OVER -->
+
+<div id="gameOver" class="menu">
+
+<h1>Game Over</h1>
+
+<h2 id="finalScore"></h2>
+<h3 id="highScore"></h3>
+
+<button onclick="restartGame()">Play Again</button>
+
+</div>
+
+<div id="scoreUI">Score: 0</div>
+<div id="comboUI"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+
+<script>
+
+const Engine = Matter.Engine
+const Render = Matter.Render
+const Runner = Matter.Runner
+const Bodies = Matter.Bodies
+const Composite = Matter.Composite
+const Mouse = Matter.Mouse
+const MouseConstraint = Matter.MouseConstraint
+const Events = Matter.Events
+
+let gameStarted=false
+
+const engine = Engine.create()
+engine.world.gravity.y = 1
+
+const render = Render.create({
+element: document.body,
+engine: engine,
+options:{
+width: window.innerWidth,
+height: window.innerHeight,
+wireframes:false,
+background:"transparent"
+}
+})
+
+Render.run(render)
+
+const runner = Runner.create()
+Runner.run(runner, engine)
+
+/* SOUND */
+
+const boomSound = new Audio("boom.wav")
+
+/* GROUND */
+
+const ground = Bodies.rectangle(
+window.innerWidth/2,
+window.innerHeight-40,
+window.innerWidth,
+80,
+{
+isStatic:true,
+label:"ground",
+render:{ fillStyle:"#654321" }
+}
+)
+
+Composite.add(engine.world,[ground])
+
+/* DRAG SYSTEM */
+
+const mouse = Mouse.create(render.canvas)
+
+const mouseConstraint = MouseConstraint.create(engine,{
+mouse:mouse,
+constraint:{
+stiffness:0.4,
+damping:0.1,
+render:{visible:false}
+}
+})
+
+render.mouse = mouse
+Composite.add(engine.world, mouseConstraint)
+
+/* SCORE */
+
+let score = 0
+let combo = 0
+let multiplier = 1
+
+let highScore = localStorage.getItem("sawitHighScore") || 0
+
+function updateScore(){
+
+document.getElementById("scoreUI").innerText="Score: "+score
+
+if(multiplier>1){
+document.getElementById("comboUI").innerText="COMBO x"+multiplier
+}
+else{
+document.getElementById("comboUI").innerText=""
+}
+
+if(score <= -20){
+gameOver()
+}
+
+}
+
+/* SPAWN SYSTEM */
+
+function spawn(){
+
+const size = 80
+const x = Math.random()*window.innerWidth
+
+let rand = Math.random()
+let type
+
+if(rand < 0.20){
+type="gold"
+}
+else if(rand < 0.45){
+type="bomb1"
+}
+else{
+type="bomb"
+}
+
+const obj = Bodies.rectangle(
+x,
+-60,
+size,
+size,
+{
+restitution:0.2,
+friction:0.4,
+frictionAir:0.02,
+label:type,
+render:{
+sprite:{
+texture:type+".png",
+xScale:0.3,
+yScale:0.3
+}
+}
+}
+)
+
+Composite.add(engine.world,obj)
+
+/* BLINK bomb1 */
+
+if(type==="bomb1"){
+
+let visible=true
+
+setInterval(()=>{
+visible=!visible
+obj.render.opacity = visible ? 1 : 0.4
+},300)
+
+}
+
+}
+
+/* AUTO SPAWN */
+
+let spawnInterval=2000
+
+function autoSpawn(){
+
+if(!gameStarted) return
+
+spawn()
+
+spawnInterval=Math.max(700,2000-(score*20))
+
+setTimeout(autoSpawn,spawnInterval)
+
+}
+
+/* START GAME */
+
+function startGame(){
+
+document.getElementById("menu").style.display="none"
+
+gameStarted=true
+
+autoSpawn()
+
+}
+
+/* GAME OVER */
+
+function gameOver(){
+
+gameStarted=false
+
+document.getElementById("gameOver").style.display="flex"
+
+document.getElementById("finalScore").innerText="Score: "+score
+
+if(score>highScore){
+highScore=score
+localStorage.setItem("sawitHighScore",highScore)
+}
+
+document.getElementById("highScore").innerText="High Score: "+highScore
+
+}
+
+/* RESTART */
+
+function restartGame(){
+location.reload()
+}
+
+/* COLLISION */
+
+Events.on(engine,"collisionStart",function(event){
+
+event.pairs.forEach(pair=>{
+
+let a=pair.bodyA
+let b=pair.bodyB
+
+let obj=null
+
+if(a.label==="ground") obj=b
+if(b.label==="ground") obj=a
+
+if(!obj) return
+
+boomSound.currentTime=0
+boomSound.play()
+
+if(obj.label==="bomb"){
+
+combo++
+
+if(combo>=5){
+multiplier=2
+}
+
+score += 1 * multiplier
+
+}
+
+if(obj.label==="gold"){
+
+score += 5
+
+}
+
+if(obj.label==="bomb1"){
+
+score -= 3
+
+combo=0
+multiplier=1
+
+}
+
+Composite.remove(engine.world,obj)
+
+updateScore()
+
+})
+
+})
+
+</script>
+
+</body>
+</html>
